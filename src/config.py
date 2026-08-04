@@ -97,6 +97,11 @@ class Settings(BaseSettings):
     redis_host: str = Field(default="localhost", alias="RAG_REDIS_HOST")
     redis_port: int = Field(default=6379, alias="RAG_REDIS_PORT")
     redis_db: int = Field(default=0, alias="RAG_REDIS_DB")
+    redis_password: str | None = Field(
+        default=None,
+        alias="RAG_REDIS_PASSWORD",
+        description="Redis 密码（托管 Redis 如 Railway/Upstash 需要；本地默认无密码）",
+    )
 
     # ── RAG 参数 ─────────────────────────────────────────────
     tier1_score_threshold: float = Field(

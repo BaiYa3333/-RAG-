@@ -15,6 +15,7 @@ class CacheStore:
             host=settings.redis_host,
             port=settings.redis_port,
             db=settings.redis_db,
+            password=settings.redis_password,
         )
         logger.info("redis_connected", host=settings.redis_host, port=settings.redis_port)
 
