@@ -9,10 +9,15 @@ set -e
 echo "📦 RAG_Project starting..."
 echo "⏳ Waiting for PostgreSQL ($POSTGRES_HOST)..."
 
+# 允许通过环境变量覆盖（默认兼容 docker-compose 的 raguser/ragdb）
+POSTGRES_USER="${POSTGRES_USER:-raguser}"
+POSTGRES_DB="${POSTGRES_DB:-ragdb}"
+POSTGRES_PORT="${POSTGRES_PORT:-5432}"
+
 # 优先使用 psql，不可用时降级为 Python socket 检查
 wait_for_postgres() {
     if command -v psql &> /dev/null; then
-        until PGPASSWORD="${PGPASSWORD:-changeme}" psql -h "${POSTGRES_HOST:-postgres}" -U raguser -d ragdb -c '\q' 2>/dev/null; do
+        until PGPASSWORD="${PGPASSWORD:-changeme}" psql -h "${POSTGRES_HOST:-postgres}" -p "${POSTGRES_PORT}" -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -c '\q' 2>/dev/null; do
             echo "   ...still waiting for DB (psql)"
             sleep 2
         done
@@ -20,13 +25,8 @@ wait_for_postgres() {
         echo "   (psql not available, using Python fallback)"
         until python -c "
 import socket, time
-try:
-    s = socket.create_connection(('${POSTGRES_HOST:-postgres}', 5432), timeout=3)
-    s.close()
-    print('OK')
-except Exception:
-    exit(1)
-" 2>/dev/null; do
+s = socket.create_connection(('${POSTGRES_HOST:-postgres}', ${POSTGRES_PORT}), timeout=3)
+print('OK')" 2>/dev/null; do
             echo "   ...still waiting for DB (socket)"
             sleep 2
         done
