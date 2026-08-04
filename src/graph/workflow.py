@@ -26,7 +26,7 @@ from src.observability.llm_tracker import track_llm_call
 
 logger = logging.getLogger(__name__)
 
-WORKFLOW_TIMEOUT_S = 60.0  # 最坏路径叠加 < 60s: condenser(2) + router(3) + tier1(4) + gate(1) + tier2(6) + gate(1) + rerank(8) + compress(4) + generate(15) = 44s
+WORKFLOW_TIMEOUT_S = 120.0  # 复杂查询（大附件+多文档）可能需要更长时间
 
 
 # ── 路由函数 ────────────────────────────────────────────────
@@ -115,6 +115,16 @@ def route_by_gate(
 
 async def _noop_fallback(state: RAGState, exc: Exception) -> dict:
     return {"errors": [str(exc)]}
+
+
+async def _generate_fallback(state: RAGState, exc: Exception) -> dict:
+    """generate_answer 节点超时/异常时的降级回答."""
+    msg = str(exc)
+    if "timeout" in msg.lower() or "timed out" in msg.lower():
+        hint = "生成回答超时（可能是查询内容过多或模型响应较慢），请尝试：\n1. 使用流式输出（⚡按钮）\n2. 缩小问题范围\n3. 减少附件大小"
+    else:
+        hint = f"生成回答时出错：{msg}"
+    return {"answer": hint, "errors": [f"generate_answer: {msg}"]}
 
 
 async def _chitchat_fallback(state: RAGState, exc: Exception) -> dict:
@@ -217,7 +227,7 @@ async def compress_safe(state: RAGState) -> dict:
 
 
 async def generate_safe(state: RAGState) -> dict:
-    return await safe_node(generate_answer, _noop_fallback, state, timeout_s=15.0)
+    return await safe_node(generate_answer, _generate_fallback, state, timeout_s=60.0)
 
 
 async def agent_safe(state: RAGState) -> dict:

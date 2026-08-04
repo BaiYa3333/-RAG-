@@ -46,6 +46,133 @@ models_router = APIRouter(prefix="/models", tags=["models"])
 
 ALLOWED_EXTENSIONS = {".pdf", ".docx", ".doc", ".md", ".markdown", ".html", ".htm", ".txt", ".rst"}
 
+# ── 文档生成 ──────────────────────────────────
+
+import re as _re
+import uuid as _uuid
+import json as _json
+
+# Optional explicit doc block: ```doc:format:title ... ```
+_DOC_BLOCK_RE = _re.compile(
+    r'```doc:(md|docx|pdf):([^\n]+)\n(.*?)```',
+    _re.DOTALL,
+)
+
+_DOC_CACHE_TTL = 3600  # 1 hour
+
+
+def _user_wants_document(query: str) -> str | None:
+    """Detect if user is asking for a document. Returns format (md/pdf/docx) or None.
+
+    Uses two-part detection: (1) generation intent + (2) format indicator.
+    If only format keywords found without explicit generation intent, still triggers.
+    """
+    if not query:
+        return None
+    q = query.lower()
+
+    # Generation intent keywords
+    gen_intent = ("生成", "输出", "导出", "创建", "写", "制作", "撰写", "编写",
+                  "generate", "output", "export", "create", "write", "make")
+    has_intent = any(w in q for w in gen_intent)
+
+    # Format indicators
+    wants_pdf = any(w in q for w in ("pdf",))
+    wants_docx = any(w in q for w in ("word", "docx"))
+    wants_md = any(w in q for w in ("markdown", "md ", "md文档", "md格式", ".md"))
+
+    # Document-type nouns (strong signal even without generation verb)
+    doc_nouns = ("markdown文档", "md文档", "pdf文档", "word文档", "docx文档",
+                 "markdown格式", "md格式", "pdf格式", "word格式", "docx格式")
+    has_doc_noun = any(w in q for w in doc_nouns)
+
+    if not (has_intent or has_doc_noun or wants_pdf or wants_docx or wants_md):
+        return None
+
+    # Determine format
+    if wants_pdf:
+        return "pdf"
+    if wants_docx:
+        return "docx"
+    # If user explicitly mentions markdown/md, or has intent but no specific format
+    if wants_md or has_intent or has_doc_noun:
+        return "md"
+    return None
+
+
+def _pick_doc_title(answer: str, query: str = "") -> str:
+    """Extract a reasonable document title from the answer or query."""
+    # Try first markdown heading
+    heading_match = _re.search(r'^#{1,3}\s+(.+)', answer, _re.MULTILINE)
+    if heading_match:
+        return heading_match.group(1).strip()[:60]
+    # Fallback: derive from query
+    if query:
+        cleaned = _re.sub(r'[?？!！。，,\.]', '', query)
+        return cleaned.strip()[:40] or "document"
+    return "document"
+
+
+async def _extract_and_store_docs(
+    answer: str, cache_store, query: str = ""
+) -> tuple[str, list[dict]]:
+    """从回答中提取可下载文档.
+
+    1. 优先检测显式 ```doc:格式:标题 ... ``` 标记
+    2. 如果用户请求了文档但无标记，自动将整个回答打包为可下载文档
+    """
+    if not answer or not cache_store:
+        return answer, []
+
+    docs: list[dict] = []
+
+    def _replacer(match: _re.Match) -> str:
+        fmt = match.group(1)
+        title = match.group(2).strip()
+        content = match.group(3).strip()
+        if not content:
+            return match.group(0)
+        doc_id = _uuid.uuid4().hex[:12]
+        docs.append({"doc_id": doc_id, "format": fmt, "title": title, "content": content})
+        return f"> 📄 **文档已生成：{title}（{fmt.upper()}）**，点击下方按钮下载"
+
+    # Step 1: Try explicit ```doc:...``` blocks
+    cleaned = _DOC_BLOCK_RE.sub(_replacer, answer)
+
+    # Step 2: If no explicit blocks, check if user asked for a document
+    if not docs:
+        requested_fmt = _user_wants_document(query)
+        if requested_fmt and len(answer.strip()) > 50:
+            title = _pick_doc_title(answer, query)
+            doc_id = _uuid.uuid4().hex[:12]
+            docs.append({
+                "doc_id": doc_id,
+                "format": requested_fmt,
+                "title": title,
+                "content": answer,  # entire answer is the document
+            })
+            # No need to clean answer — user sees full content in chat
+            cleaned = answer
+
+    # Store in Redis
+    for doc in docs:
+        try:
+            payload = _json.dumps({
+                "content": doc["content"],
+                "format": doc["format"],
+                "title": doc["title"],
+            }, ensure_ascii=False)
+            await cache_store.set(f"doc:{doc['doc_id']}", payload, ttl=_DOC_CACHE_TTL)
+        except Exception:
+            logger.warning("doc_cache_store_failed", doc_id=doc["doc_id"])
+            docs.remove(doc)
+
+    meta = [
+        {"doc_id": d["doc_id"], "format": d["format"], "title": d["title"], "char_count": len(d["content"])}
+        for d in docs
+    ]
+    return cleaned, meta
+
 
 def _build_response(state: dict) -> dict:
     """将 RAGState dict 映射为 API 响应格式."""
@@ -216,7 +343,18 @@ async def chat(req: ChatRequest, request: Request, current_user: dict = Depends(
         except Exception as e:
             logger.warning("memory_extract_task_failed", error=str(e))
 
-    return _build_response(state)
+    response = _build_response(state)
+
+    # Extract & store generated documents
+    cache_store = getattr(request.app.state, "cache_store", None)
+    cleaned_answer, generated_docs = await _extract_and_store_docs(
+        response["answer"], cache_store, query=req.query
+    )
+    if generated_docs:
+        response["answer"] = cleaned_answer
+        response["generated_docs"] = generated_docs
+
+    return response
 
 
 @router.post("/stream", summary="流式 RAG 查询 (SSE)")
@@ -392,6 +530,17 @@ async def chat_stream(req: ChatRequest, request: Request, current_user: dict = D
                 session_id=req.session_id,
                 citations=streamed_citations,
             )
+
+            # Extract & store generated documents from streamed answer
+            cache_store = getattr(request.app.state, "cache_store", None)
+            cleaned_answer, generated_docs = await _extract_and_store_docs(
+                streamed_answer, cache_store, query=req.query
+            )
+            if generated_docs:
+                done_data["generated_docs"] = generated_docs
+                # Also emit a clean token event so the frontend can update
+                done_data["cleaned_answer"] = cleaned_answer
+
             yield f"event: done\ndata: {json.dumps(done_data, ensure_ascii=False)}\n\n"
 
         except Exception as e:
@@ -774,6 +923,114 @@ async def upload_document_stream(file: UploadFile, request: Request, current_use
         event_generator(),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},
+    )
+
+
+@documents_router.post("/extract-text", summary="提取文件文本内容（不入库，返回纯文本）")
+async def extract_text(file: UploadFile, request: Request, current_user: dict = Depends(get_current_user)):
+    """提取文档的纯文本内容，不触发摄入流程，不入库。
+
+    用于将文件内容读入聊天输入框，与知识库检索结果结合分析。
+    返回 {filename, text, char_count}。
+    """
+    ext = os.path.splitext(file.filename or "")[1].lower()
+    if ext not in ALLOWED_EXTENSIONS:
+        raise HTTPException(
+            status_code=415,
+            detail=f"Unsupported file type '{ext}'. Allowed: {', '.join(sorted(ALLOWED_EXTENSIONS))}",
+        )
+
+    if file.size is not None and file.size == 0:
+        raise HTTPException(status_code=422, detail="File must not be empty")
+
+    max_bytes = settings.max_upload_size_mb * 1024 * 1024
+    content_length = request.headers.get("Content-Length")
+    if content_length is not None and int(content_length) > max_bytes:
+        raise HTTPException(
+            status_code=413,
+            detail=f"File too large. Maximum is {settings.max_upload_size_mb} MB",
+        )
+
+    tmp_path = None
+    try:
+        suffix = ext if ext else ".tmp"
+        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
+            tmp_path = tmp.name
+            chunk_data = await file.read(65536)
+            while chunk_data:
+                tmp.write(chunk_data)
+                chunk_data = await file.read(65536)
+
+        actual_size = os.path.getsize(tmp_path)
+        if actual_size == 0:
+            raise HTTPException(status_code=422, detail="File must not be empty")
+        if actual_size > max_bytes:
+            raise HTTPException(
+                status_code=413,
+                detail=f"File too large. Maximum is {settings.max_upload_size_mb} MB",
+            )
+
+        from src.rag.ingestion.loader import load_document
+
+        elements = load_document(tmp_path)
+        text = "\n\n".join(el.get("content", "") for el in elements if el.get("content"))
+
+        logger.info(
+            "extract_text_done",
+            file=file.filename,
+            elements=len(elements),
+            chars=len(text),
+        )
+
+        return {
+            "filename": file.filename,
+            "text": text,
+            "char_count": len(text),
+        }
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+
+
+@documents_router.get("/download/{doc_id}", summary="下载已生成的文档")
+async def download_document(doc_id: str, request: Request):
+    """根据 doc_id 从 Redis 读取文档内容，生成文件并返回下载."""
+    cache_store = getattr(request.app.state, "cache_store", None)
+    if cache_store is None:
+        raise HTTPException(status_code=503, detail="Cache service unavailable")
+
+    payload = await cache_store.get(f"doc:{doc_id}")
+    if payload is None:
+        raise HTTPException(status_code=404, detail="Document not found or expired")
+
+    try:
+        data = _json.loads(payload)
+        content = data["content"]
+        fmt = data["format"]
+        title = data["title"]
+    except Exception:
+        raise HTTPException(status_code=500, detail="Corrupted document data")
+
+    from src.rag.generation.doc_generator import generate_document
+
+    try:
+        file_bytes, media_type, filename = generate_document(fmt, content, title)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+    # URL-encode filename for Content-Disposition (RFC 5987)
+    from urllib.parse import quote
+    safe_filename = quote(filename, safe="")
+
+    return StreamingResponse(
+        content=iter([file_bytes]),
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f"attachment; filename*=UTF-8''{safe_filename}",
+            "Content-Length": str(len(file_bytes)),
+        },
     )
 
 

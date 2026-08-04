@@ -16,6 +16,7 @@ SYSTEM_PROMPT = (
     "5. 如文档信息不足，用自身知识合理补充，无需刻意标注\n"
     "6. 用中文回答，保持自然流畅的表达\n"
     "7. 不要在回答末尾列出引用来源列表（系统会自动生成引用来源）\n"
+    "8. 当用户要求生成/输出文档时，用标准 Markdown 格式组织回答（标题用 #、列表用 -、表格用 |）。系统会自动将你的回答打包为可下载的文件。\n"
     "重要：每个从文档中引用的关键事实都必须标注 [^N]，编号从1开始递增。无法溯源的内容标注「基于模型知识」。\n"
 )
 
@@ -105,10 +106,12 @@ async def generate(
     try:
         llm = create_llm(model_name=model_name)
         model_id = llm.model_id
+        # analytical/summary 意图需要更长的输出，使用更大的 max_tokens
+        _max_tokens = 4096 if intent in ("analytical", "summary") else 2048
         params = {
             **llm.default_params,
             "temperature": _temperature_for_intent(intent),
-            "max_tokens": 2048,
+            "max_tokens": _max_tokens,
             **llm_kwargs,
         }
         messages = build_prompt(query, context, language=language, format_mode=format_mode, intent=intent)
@@ -157,10 +160,12 @@ async def generate_stream(
     try:
         llm = create_llm(model_name=model_name)
         model_id = llm.model_id
+        # analytical/summary 意图需要更长的输出，使用更大的 max_tokens
+        _max_tokens = 4096 if intent in ("analytical", "summary") else 2048
         params = {
             **llm.default_params,
             "temperature": _temperature_for_intent(intent),
-            "max_tokens": 2048,
+            "max_tokens": _max_tokens,
             **llm_kwargs,
         }
         messages = build_prompt(query, context, language=language, format_mode=format_mode, intent=intent)

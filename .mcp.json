@@ -3,8 +3,10 @@
     "enterprise-rag": {
       "command": "C:\\Users\\DELL\\Desktop\\RAG_Project\\.venv\\Scripts\\python.exe",
       "args": ["-m", "src.mcp_server"],
+      "cwd": "C:\\Users\\DELL\\Desktop\\RAG_Project",
       "env": {
-        "PYTHONUTF8": "1"
+        "PYTHONUTF8": "1",
+        "PYTHONPATH": "C:\\Users\\DELL\\Desktop\\RAG_Project"
       }
     }
   }

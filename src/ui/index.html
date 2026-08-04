@@ -491,6 +491,28 @@ body {
   color: var(--text-secondary);
 }
 .message.user .sender { text-align: right; }
+.user-file-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: flex-end;
+  margin-bottom: 6px;
+}
+.user-file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  background: rgba(99,102,241,0.12);
+  border-radius: 12px;
+  font-size: 11px;
+  color: var(--primary);
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.user-file-chip .chip-icon { font-size: 13px; flex-shrink: 0; }
 
 /* ═══════════════════════════════════════════
    Meta Badges
@@ -536,6 +558,53 @@ body {
   background: #F8FAFC;
   color: #64748B;
   border: 1px solid #E2E8F0;
+}
+
+/* ═══════════════════════════════════════════
+   Download Docs
+   ═══════════════════════════════════════════ */
+.download-docs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 10px 14px;
+  background: linear-gradient(135deg, #EEF2FF 0%, #F0FDF4 100%);
+  border: 1px solid #C7D2FE;
+  border-radius: var(--radius);
+}
+.download-docs-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--primary);
+  margin-right: 4px;
+}
+.btn-download {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 14px;
+  border: 1.5px solid var(--primary);
+  border-radius: 20px;
+  background: #FFF;
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+.btn-download:hover {
+  background: var(--primary);
+  color: #FFF;
+  box-shadow: 0 4px 12px rgba(99,102,241,0.30);
+  transform: translateY(-1px);
+}
+.btn-download .doc-size {
+  font-weight: 400;
+  opacity: 0.7;
+  font-size: 11px;
 }
 
 /* ═══════════════════════════════════════════
@@ -771,13 +840,6 @@ body {
   box-shadow: 0 6px 20px rgba(75,85,99,0.40);
 }
 .btn-send:disabled { opacity: 0.5; cursor: not-allowed; }
-.btn-stream {
-  background: var(--surface);
-  color: var(--cta);
-  border: 1.5px solid var(--cta) !important;
-}
-.btn-stream:hover { background: #EFF6FF; }
-.btn-stream:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn-upload {
   background: var(--surface);
   color: var(--text-secondary);
@@ -790,6 +852,76 @@ body {
 .btn-upload:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn-upload.uploading { border-color: var(--primary) !important; }
 .btn-upload.success { border-color: var(--success) !important; color: var(--success); background: #ECFDF5; }
+.btn-attach {
+  background: var(--surface);
+  color: var(--text-secondary);
+  border: 1.5px dashed var(--border) !important;
+  font-size: 18px;
+  padding: 10px 12px !important;
+  min-width: 44px;
+}
+.btn-attach:hover { background: var(--primary-light); color: var(--primary); border-color: var(--primary) !important; }
+.btn-attach:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-attach.loading { border-color: var(--primary) !important; color: var(--primary); }
+
+/* =========================================
+   Attach File Chips
+   ========================================= */
+.attach-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 0 0;
+  min-height: 0;
+}
+.attach-chips:empty { padding: 0; }
+.attach-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px 5px 10px;
+  background: var(--primary-light, #EEF2FF);
+  border: 1px solid var(--primary, #6366F1);
+  border-radius: 16px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--primary, #6366F1);
+  max-width: 240px;
+  transition: all 0.15s;
+}
+.attach-chip .chip-icon { font-size: 14px; flex-shrink: 0; }
+.attach-chip .chip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+.attach-chip .chip-remove {
+  flex-shrink: 0;
+  width: 18px; height: 18px;
+  display: flex; align-items: center; justify-content: center;
+  border: none; background: transparent;
+  color: var(--primary, #6366F1);
+  font-size: 14px; font-weight: 700;
+  cursor: pointer;
+  border-radius: 50%;
+  padding: 0; line-height: 1;
+  transition: all 0.15s;
+}
+.attach-chip .chip-remove:hover {
+  background: var(--primary, #6366F1);
+  color: #FFF;
+}
+.attach-chip.loading-chip {
+  opacity: 0.7;
+  border-style: dashed;
+  animation: chipPulse 1.2s ease-in-out infinite;
+}
+@keyframes chipPulse {
+  0%, 100% { opacity: 0.7; }
+  50% { opacity: 1; }
+}
 
 /* =========================================
    Upload Progress
@@ -1764,10 +1896,13 @@ body {
       <div class="input-row">
         <input type="file" id="file-input" hidden accept=".pdf,.docx,.doc,.md,.markdown,.html,.htm,.txt,.rst">
         <button class="btn-upload" id="btn-upload" onclick="document.getElementById('file-input').click()" title="上传文档到知识库">&#x1F4CE;</button>
+        <input type="file" id="attach-file-input" hidden accept=".pdf,.docx,.doc,.md,.markdown,.html,.htm,.txt,.rst,.csv,.xlsx,.xls,.json,.pptx,.epub,.py,.js,.ts,.yaml,.yml,.log,.xml,.conf,.cfg,.ini,.toml">
+        <button class="btn-attach" id="btn-attach" onclick="document.getElementById('attach-file-input').click()" title="附加文件内容到输入框">&#x1F4C4;</button>
         <textarea id="query-input" rows="1" placeholder="输入你的问题… (Enter 发送，Shift+Enter 换行)" autofocus></textarea>
-        <button class="btn-send" id="btn-send" onclick="send()">发送</button>
-        <button class="btn-stream" id="btn-stream" onclick="sendStream()" title="实时逐字流式生成">⚡ 实时流式</button>
+        <button class="btn-send" id="btn-send" onclick="sendStream()">发送</button>
       </div>
+      <!-- Attached file chips -->
+      <div class="attach-chips" id="attach-chips"></div>
       <!-- Upload progress indicator -->
       <div class="upload-progress" id="upload-progress">
         <div class="spinner"></div>
@@ -1861,7 +1996,6 @@ const messagesEl = document.getElementById('messages');
 const emptyState = document.getElementById('empty-state');
 const textarea = document.getElementById('query-input');
 const btnSend = document.getElementById('btn-send');
-const btnStream = document.getElementById('btn-stream');
 const modelSelect = document.getElementById('model-select');
 const sessionListEl = document.getElementById('session-list');
 const sidebar = document.getElementById('sidebar');
@@ -1881,7 +2015,7 @@ textarea.addEventListener('input', () => {
 textarea.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
-    if (!isBusy) send();
+    if (!isBusy) sendStream();
   }
 });
 
@@ -1901,7 +2035,6 @@ function showEmptyState() {
 function setBusy(busy) {
   isBusy = busy;
   btnSend.disabled = busy;
-  btnStream.disabled = busy;
   textarea.disabled = busy;
 }
 
@@ -2121,11 +2254,22 @@ async function ensureSession() {
 }
 
 // ── Add message to chat ─────────────────────
-function addUserMessage(text) {
+function addUserMessage(text, files) {
   hideEmptyState();
+  var html = '';
+  // Show attached file chips above the message text
+  if (files && files.length > 0) {
+    html += '<div class="user-file-chips">';
+    files.forEach(function(f) {
+      html += '<span class="user-file-chip"><span class="chip-icon">' + fileIcon(f.ext) + '</span>' + escapeHtml(f.name) + '</span>';
+    });
+    html += '</div>';
+  }
+  html += '<div class="bubble">' + escapeHtml(text) + '</div>';
+
   const div = document.createElement('div');
   div.className = 'message user';
-  div.innerHTML = '<div class="sender">🧑 你</div><div class="bubble">' + escapeHtml(text) + '</div>';
+  div.innerHTML = '<div class="sender">🧑 你</div>' + html;
   messagesEl.appendChild(div);
   scrollToBottom();
 }
@@ -2398,9 +2542,30 @@ function addStaticAiMessage(answer, meta) {
   scrollToBottom();
 }
 
+function formatCharCount(n) {
+  return n > 1000 ? (n / 1000).toFixed(1) + 'k' : n;
+}
+
+function docFormatIcon(fmt) {
+  const icons = { md: '📝', docx: '📘', pdf: '📕' };
+  return icons[fmt] || '📎';
+}
+
 function buildMetaHtml(meta) {
   let html = '';
   if (!meta) return html;
+
+  // Generated document download buttons
+  if (meta.generated_docs && meta.generated_docs.length) {
+    html += '<div class="download-docs"><span class="download-docs-label">📥 下载文档</span>';
+    meta.generated_docs.forEach(function(doc) {
+      html += '<button class="btn-download" onclick="downloadDoc(\'' + doc.doc_id + '\')" title="下载 ' + escapeHtml(doc.title) + '.' + doc.format + '">' +
+        docFormatIcon(doc.format) + ' ' + escapeHtml(doc.title) + '.' + doc.format +
+        ' <span class="doc-size">(' + formatCharCount(doc.char_count) + ' 字符)</span></button>';
+    });
+    html += '</div>';
+  }
+
   html += '<div class="meta-row">';
   if (meta.intent) html += '<span class="badge badge-intent">' + escapeHtml(meta.intent) + '</span>';
   if (meta.model) html += '<span class="badge badge-model">' + escapeHtml(modelLabel(meta.model)) + '</span>';
@@ -2507,7 +2672,9 @@ async function send() {
   const sid = await ensureSession();
   if (!sid) return;
 
-  addUserMessage(query);
+  const fullQuery = buildFullQuery(query);
+  addUserMessage(query, attachedFiles);
+  clearAttachedFiles();
   textarea.value = '';
   textarea.style.height = 'auto';
   setBusy(true);
@@ -2520,7 +2687,7 @@ async function send() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        query: query,
+        query: fullQuery,
         session_id: currentSessionId,
         model: selectedModel || undefined,
         kb_ids: getSelectedKbIds(),
@@ -2539,6 +2706,8 @@ async function send() {
       gate_log: data.gate_log,
       model: data.model,
       citations: data.citations || {},
+      generated_docs: data.generated_docs || [],
+      documents: data.documents || [],
     });
     loadSessions(); // refresh sidebar titles
   } catch (err) {
@@ -2558,7 +2727,9 @@ async function sendStream() {
   const sid = await ensureSession();
   if (!sid) return;
 
-  addUserMessage(query);
+  const fullQuery = buildFullQuery(query);
+  addUserMessage(query, attachedFiles);
+  clearAttachedFiles();
   textarea.value = '';
   textarea.style.height = 'auto';
   setBusy(true);
@@ -2576,7 +2747,7 @@ async function sendStream() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        query: query,
+        query: fullQuery,
         session_id: currentSessionId,
         model: selectedModel || undefined,
         kb_ids: getSelectedKbIds(),
@@ -2656,6 +2827,8 @@ function handleStreamEvent(event, data, bubble, state) {
       break;
     case 'done':
       state.setMeta({ ...state.getMeta(), ...data, citations: data.citations || state.getMeta().citations || {} });
+      // Replace raw answer with cleaned version (doc blocks replaced)
+      if (data.cleaned_answer) state.setAnswer(data.cleaned_answer);
       break;
     case 'error':
       showError(data.message || '流式传输错误');
@@ -2739,6 +2912,154 @@ async function handleFileUpload(file) {
     fileInput.value = '';
     textarea.focus();
   }
+}
+
+// ── Attach File to Input ────────────────────
+const attachFileInput = document.getElementById('attach-file-input');
+const btnAttach = document.getElementById('btn-attach');
+const attachChipsEl = document.getElementById('attach-chips');
+
+// Stores currently attached files: {name, content, ext}
+let attachedFiles = [];
+
+// Text-based extensions that can be read client-side
+const TEXT_ATTACH_EXTENSIONS = new Set([
+  '.txt', '.md', '.markdown', '.html', '.htm', '.rst',
+  '.py', '.js', '.ts', '.jsx', '.tsx', '.yaml', '.yml',
+  '.json', '.csv', '.log', '.xml', '.conf', '.cfg', '.ini', '.toml',
+  '.css', '.scss', '.less', '.sql', '.sh', '.bash', '.ps1',
+  '.java', '.c', '.cpp', '.h', '.hpp', '.go', '.rs', '.rb', '.php',
+  '.swift', '.kt', '.scala', '.r', '.m', '.mm',
+]);
+
+function fileIcon(ext) {
+  const map = {
+    '.pdf': '📕', '.docx': '📘', '.doc': '📘',
+    '.md': '📝', '.markdown': '📝',
+    '.txt': '📄', '.rst': '📄',
+    '.csv': '📊', '.xlsx': '📊', '.xls': '📊',
+    '.json': '📋', '.xml': '📋',
+    '.pptx': '📽️',
+    '.html': '🌐', '.htm': '🌐',
+    '.py': '🐍', '.js': '💛', '.ts': '💙', '.jsx': '⚛️', '.tsx': '⚛️',
+    '.java': '☕', '.go': '🔵', '.rs': '🦀',
+    '.yaml': '⚙️', '.yml': '⚙️', '.toml': '⚙️',
+    '.sql': '🗄️', '.sh': '💻', '.bash': '💻',
+  };
+  return map[ext] || '📎';
+}
+
+function renderAttachChips() {
+  attachChipsEl.innerHTML = '';
+  attachedFiles.forEach((f, i) => {
+    const chip = document.createElement('span');
+    chip.className = 'attach-chip' + (f._loading ? ' loading-chip' : '');
+    chip.innerHTML =
+      '<span class="chip-icon">' + fileIcon(f.ext) + '</span>' +
+      '<span class="chip-name" title="' + escapeHtml(f.name) + '">' + escapeHtml(f.name) + '</span>' +
+      '<button class="chip-remove" onclick="removeAttachedFile(' + i + ')" title="移除">×</button>';
+    attachChipsEl.appendChild(chip);
+  });
+}
+
+function removeAttachedFile(index) {
+  attachedFiles.splice(index, 1);
+  renderAttachChips();
+}
+
+attachFileInput.addEventListener('change', () => {
+  if (attachFileInput.files.length > 0) handleAttachFile(attachFileInput.files[0]);
+});
+
+async function handleAttachFile(file) {
+  if (!file || file.size === 0) {
+    showToast('文件为空，请重新选择', 'error');
+    return;
+  }
+
+  const ext = '.' + file.name.split('.').pop().toLowerCase();
+
+  // Add placeholder chip with loading state
+  const entry = { name: file.name, content: '', ext: ext, _loading: true };
+  attachedFiles.push(entry);
+  renderAttachChips();
+  btnAttach.classList.add('loading');
+  btnAttach.disabled = true;
+
+  try {
+    let text = '';
+
+    if (TEXT_ATTACH_EXTENSIONS.has(ext)) {
+      // Client-side FileReader for text-based files
+      text = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error('文件读取失败'));
+        reader.readAsText(file);
+      });
+    } else {
+      // Binary/rich files — use backend extraction
+      const formData = new FormData();
+      formData.append('file', file, file.name);
+
+      const resp = await fetchWithAuth(API_BASE + '/documents/extract-text', {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (!resp.ok) {
+        const errData = await resp.json().catch(() => ({}));
+        throw new Error(errData.detail || '文本提取失败 (HTTP ' + resp.status + ')');
+      }
+
+      const data = await resp.json();
+      text = data.text || '';
+    }
+
+    if (!text || !text.trim()) {
+      // Remove the placeholder
+      attachedFiles = attachedFiles.filter(f => f !== entry);
+      renderAttachChips();
+      showToast('⚠️ 文件内容为空或无法提取文本', 'error');
+      return;
+    }
+
+    // Update the entry with content
+    entry.content = text;
+    delete entry._loading;
+    renderAttachChips();
+
+    const charCount = text.length;
+    showToast('📄 已附加：' + file.name + '（' + (charCount > 1000 ? (charCount / 1000).toFixed(1) + 'k' : charCount) + ' 字符）', 'success');
+  } catch (err) {
+    // Remove the placeholder on error
+    attachedFiles = attachedFiles.filter(f => f !== entry);
+    renderAttachChips();
+    showToast('❌ ' + err.message, 'error');
+  } finally {
+    btnAttach.classList.remove('loading');
+    btnAttach.disabled = false;
+    attachFileInput.value = '';
+  }
+}
+
+function buildFullQuery(userText) {
+  // Prepend attached file contents to the query
+  if (attachedFiles.length === 0) return userText;
+
+  var parts = [];
+  attachedFiles.forEach(function(f) {
+    if (f.content) {
+      parts.push('[附加文件: ' + f.name + ']\n' + f.content);
+    }
+  });
+  parts.push('[用户问题]\n' + userText);
+  return parts.join('\n\n---\n\n');
+}
+
+function clearAttachedFiles() {
+  attachedFiles = [];
+  renderAttachChips();
 }
 
 // ── Toast Notifications ─────────────────────
@@ -2975,6 +3296,20 @@ function exportTableToCSV(tableId) {
   document.body.removeChild(link);
   URL.revokeObjectURL(link.href);
   showToast('📥 CSV 已导出: ' + filename, 'success');
+}
+
+// ── Document Download ───────────────────────
+function downloadDoc(docId) {
+  var url = API_BASE + '/documents/download/' + encodeURIComponent(docId);
+  // Use a temporary anchor to trigger download
+  var link = document.createElement('a');
+  link.href = url;
+  link.target = '_blank';
+  link.rel = 'noopener';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  showToast('📥 文档下载已开始', 'success');
 }
 
 // ── Memory Management ───────────────────────
