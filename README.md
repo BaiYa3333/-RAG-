@@ -70,6 +70,7 @@ python -m uvicorn src.main:app --host 0.0.0.0 --port 8000 --reload
 
 访问 http://localhost:8000/app 即可使用 Web UI。
 
+注意项目的知识库是用户隔离的，可以使用账号admin5,密码Admin5@1234进行测试，目前所有的知识库都在这个账号内，注意向agent提问前手动点击选择知识库（可多选）
 ---
 
 ## 🧪 演示场景 — 企业知识助手一键搭建
