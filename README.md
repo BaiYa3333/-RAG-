@@ -11,8 +11,10 @@
 | **混合检索** | 稠密向量检索（ChromaDB）+ 稀疏关键词检索（自建倒排索引 BM25/jieba）+ RRF 融合 |
 | **智能问答** | 基于 DeepSeek/Qwen 大模型，支持多轮对话、流式 SSE 输出 |
 | **质量管控** | Tier1/Tier2 分层检索 + Quality Gate + Query Expansion (HyDE) |
+| **文档生成** | 对话中一键生成 Markdown / DOCX / PDF 文档并下载（意图自动识别 + Redis 缓存） |
+| **文件附件问答** | 聊天输入框直接附带文件（文本/富文档），内容自动并入查询上下文 |
 | **全链路可观测** | Langfuse 集成（trace、延迟、token 用量、成本估算） |
-| **Web UI** | 现代化前端界面，支持 KB 切换、文档上传、实时对话 |
+| **Web UI** | 现代化前端界面，支持 KB 切换、文档上传、实时对话（流式输出为默认） |
 
 ## 技术栈
 
@@ -26,7 +28,7 @@ Web框架:    FastAPI + Uvicorn (ASGI)
 LLM:        DeepSeek Chat / Qwen 3.6 Plus
 Embedding:  DashScope text-embedding-v4
 Rerank:     DashScope qwen3-rerank
-容器化:     Docker Compose (7 服务)
+容器化:     Docker Compose (6 服务: app / postgres / redis / chromadb / langfuse-server / langfuse-db)
 ```
 
 ## 快速开始
@@ -179,12 +181,12 @@ python scripts/seed_demo.py --step 4   # 仅验证结果
 ```
 RAG_Project/
 ├── src/
-│   ├── api/              # FastAPI 路由（chat, kb, document, session, auth, admin）
+│   ├── api/              # FastAPI 路由（chat, kb, document, documents, session, auth, admin）
 │   ├── rag/              # RAG 核心管线
 │   │   ├── ingestion/    # 文档加载、解析、清洗、精炼
 │   │   ├── indexing/     # 分块、管道编排
 │   │   ├── retrieval/    # 稠密/稀疏/混合检索、RRF、重排序
-│   │   ├── generation/   # LLM 生成、上下文压缩
+│   │   ├── generation/   # LLM 生成、上下文压缩、文档生成（doc_generator.py: MD/DOCX/PDF）
 │   │   ├── embeddings/   # text-embedding-v4 集成
 │   │   └── knowledge_base/  # 知识库 CRUD 服务
 │   ├── graph/            # LangGraph 工作流（意图路由、检索门控、Agent 搜索）
@@ -210,6 +212,55 @@ RAG_Project/
 └── openspec/             # 项目规范与变更记录
 ```
 
+---
+
+## 📄 文档生成与文件附件
+
+### 文档生成（Markdown / DOCX / PDF）
+
+系统会自动识别用户生成文档的意图（如「帮我写一份XX文档」「生成XX报告」「输出PDF」等），
+将 LLM 的回答打包为可下载文件：
+
+1. **意图识别**：检测查询中的生成动词（生成/输出/导出/创建/撰写/编写 …）与格式词（pdf / word / docx / markdown …）
+2. **内容提取**：从回答中提取文档正文（支持显式标记 ```doc:md:标题 ... ``` 指定格式与标题）
+3. **缓存**：文档内容写入 Redis（TTL 1 小时），返回 `doc_id`
+4. **下载**：前端展示下载按钮，通过 `GET /documents/download/{doc_id}` 实时生成文件
+
+```bash
+# 显式指定格式与标题（在对话中这样写即可）
+请帮我写一份项目周报
+```doc:md:项目周报
+# 项目周报
+
+本周进展...
+```
+```
+
+支持格式：
+
+| 格式 | 生成器 | 说明 |
+|------|--------|------|
+| Markdown | 内置 | UTF-8 纯文本，零依赖 |
+| DOCX | python-docx | 自动解析 Markdown 标题/列表/表格，中英文混排 |
+| PDF | fpdf2 | 跨平台中文字体自动检测（Windows/macOS/Linux），Docker 内置 Noto CJK |
+
+### 文件附件问答
+
+聊天输入框支持直接附带文件，无需入库即可参与问答：
+
+- **文本类文件**（md/txt/csv 等）：前端本地读取，内容直接并入查询
+- **富文档**（pdf/docx/pptx 等）：调用 `POST /documents/extract-text` 服务端提取纯文本后并入查询
+- 与知识库检索结果结合，支持「大附件 + 多文档」综合分析（全局工作流超时已提升至 120s）
+
+### 相关 API
+
+| 端点 | 方法 | 说明 |
+|------|------|------|
+| `/documents/extract-text` | POST | 提取文件纯文本（不入库），返回 `{filename, text, char_count}` |
+| `/documents/download/{doc_id}` | GET | 按 doc_id 生成并下载文档（Redis 缓存 TTL 1h，过期返回 404） |
+
+---
+
 ## 🔌 MCP 接入 — 将 RAG 能力暴露给 MCP Host
 
 系统内置 MCP Server（基于官方 `mcp` SDK），将 RAG 能力封装为 3 个工具供任意
@@ -225,15 +276,37 @@ MCP Host（Claude Desktop / Claude Code / Cursor / Cherry Studio 等）消费：
 
 Host 以子进程拉起，无需启动 FastAPI，但需 Docker 基础服务已运行。
 
-**Claude Code**：项目根目录已提供 `.mcp.json`（project scope，进入项目即自动发现，首次连接需批准）。也可用命令行添加：
+**Claude Code**：项目根目录已提供 `.mcp.json`（project scope，进入项目即自动发现，首次连接需批准），
+配置已包含 `cwd` 与 `PYTHONPATH`，任意目录启动均可正确加载 `.env`：
+
+```json
+{
+  "mcpServers": {
+    "enterprise-rag": {
+      "command": "C:\\Users\\DELL\\Desktop\\RAG_Project\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "src.mcp_server"],
+      "cwd": "C:\\Users\\DELL\\Desktop\\RAG_Project",
+      "env": {
+        "PYTHONUTF8": "1",
+        "PYTHONPATH": "C:\\Users\\DELL\\Desktop\\RAG_Project"
+      }
+    }
+  }
+}
+```
+
+> `cwd` 保证 `.env` 正确加载（pydantic-settings 按 cwd 相对路径读取）；`PYTHONPATH` 保证
+> `-m src.mcp_server` 可导入，无需从项目根目录启动。
+
+也可用命令行添加：
 
 ```bash
 claude mcp add enterprise-rag -s project -e PYTHONUTF8=1 -- \
   "C:\Users\DELL\Desktop\RAG_Project\.venv\Scripts\python.exe" -m src.mcp_server
 ```
 
-> 注意：stdio 服务进程的工作目录 = 你启动 `claude` 的目录。请**从项目根目录启动**，
-> 否则 `.env` 无法加载（pydantic-settings 按 cwd 相对路径读取）。
+> 注意：命令行方式（无 cwd 字段）时，stdio 服务进程的工作目录 = 你启动 `claude` 的目录，
+> 请**从项目根目录启动**，否则 `.env` 无法加载。
 
 **Claude Desktop**（`%APPDATA%\Claude\claude_desktop_config.json`）：
 
